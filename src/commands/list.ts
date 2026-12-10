@@ -34,7 +34,8 @@ const getTableRowForEntry = (entry: HarvestTimeEntry) => {
     return [getTypeForEntry(entry), getTextForEntry(entry), entry.hours.toFixed(2), getStatusForEntry(entry)];
 };
 
-// The ids are what the other commands take: `id` for --entry, `tp.id` for --tp
+// The ids are what the other commands take: `id` for --entry, `tp.id` for --tp, and the
+// project and task for --project and --task
 const getJsonForEntry = (entry: HarvestTimeEntry) => {
     const entity = entry.metadata?.tpBookableEntity ?? null;
 
@@ -44,6 +45,8 @@ const getJsonForEntry = (entry: HarvestTimeEntry) => {
         running: entry.running,
         finished: entry.metadata?.finished ?? false,
         notes: entry.notes,
+        project: entry.project,
+        task: entry.task,
         tp: entity === null ? null : { id: entity.Id, type: entity.ResourceType ?? null, name: entity.Name },
     };
 };

@@ -66,6 +66,8 @@ export class FakeHarvest {
 
                 return {
                     id: entry.id,
+                    project: { id: entry.projectId, name: `Project ${entry.projectId}` },
+                    task: { id: entry.taskId, name: `Task ${entry.taskId}` },
                     hours: entry.hours,
                     notes: parsed.additionalNotes,
                     metadata: parsed.metadata,

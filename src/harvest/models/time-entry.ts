@@ -5,6 +5,8 @@
 
 import type { TpBookableEntity } from "../../target-process/models/tp-bookable-entity.ts";
 
+import type { HarvestProject, HarvestTask } from "./projects.ts";
+
 // Harvest timer model. The naming of this interface has been retained from the old code base.
 export interface HarvestTimer {
     user_id: number;
@@ -18,6 +20,9 @@ export interface HarvestTimer {
 // Harvest time entry model. The naming of this interface has been retained from the old code base.
 export interface HarvestTimeEntry {
     id: number;
+    // What the entry is booked against, by the ids and names `twotime projects` lists
+    project: Pick<HarvestProject, "id" | "name">;
+    task: HarvestTask;
     notes: string[];
     metadata: NoteMetadata | null;
     hours: number;
@@ -41,6 +46,8 @@ export interface RawHarvestTimeEntryResponse {
 // a subset of the actual properties returned.
 export interface RawHarvestTimeEntry {
     id: number;
+    project: Pick<HarvestProject, "id" | "name">;
+    task: HarvestTask;
     hours: number;
     notes: string;
     created_at: string;

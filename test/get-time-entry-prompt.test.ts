@@ -21,6 +21,8 @@ describe("getTimeEntryPrompt", () => {
 
             const entry: HarvestTimeEntry = {
                 id: 123,
+                project: { id: 1, name: "Project" },
+                task: { id: 2, name: "Task" },
                 metadata: new NoteMetadataBuilder().withEntity(entity).build(),
                 hours,
                 notes: [],
@@ -50,6 +52,8 @@ describe("getTimeEntryPrompt", () => {
         it(`returns "${expectedPrompt}" when metadata is null`, () => {
             const entry: HarvestTimeEntry = {
                 id: 123,
+                project: { id: 1, name: "Project" },
+                task: { id: 2, name: "Task" },
                 metadata: null,
                 hours,
                 notes,

@@ -10,6 +10,8 @@ describe("isRunningOrUnfinished", () => {
     it("returns true for a running entry", () => {
         const entry: HarvestTimeEntry = {
             id: 0,
+            project: { id: 1, name: "Project" },
+            task: { id: 2, name: "Task" },
             notes: [],
             metadata: null,
             hours: 0.0,
@@ -25,6 +27,8 @@ describe("isRunningOrUnfinished", () => {
     it("returns true for an unfinished entry", () => {
         const entry: HarvestTimeEntry = {
             id: 0,
+            project: { id: 1, name: "Project" },
+            task: { id: 2, name: "Task" },
             notes: [],
             metadata: new NoteMetadataBuilder().withFinished(false).build(),
             hours: 0.0,
@@ -40,6 +44,8 @@ describe("isRunningOrUnfinished", () => {
     it("returns false for a finished entry", () => {
         const entry: HarvestTimeEntry = {
             id: 0,
+            project: { id: 1, name: "Project" },
+            task: { id: 2, name: "Task" },
             notes: [],
             metadata: new NoteMetadataBuilder().withFinished(true).build(),
             hours: 0.0,
@@ -55,6 +61,8 @@ describe("isRunningOrUnfinished", () => {
     it("returns true for a running, finished entry", () => {
         const entry: HarvestTimeEntry = {
             id: 0,
+            project: { id: 1, name: "Project" },
+            task: { id: 2, name: "Task" },
             notes: [],
             metadata: new NoteMetadataBuilder().withFinished(true).build(),
             hours: 0.0,

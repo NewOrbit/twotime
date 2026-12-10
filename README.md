@@ -142,7 +142,7 @@ twotime finish --tp 12345 --remaining 1:30
 ```
 
 - `start` needs `--project`. `--task` falls back to `Development`, or to `Dev Management Time` when there is no `--tp`. `--notes` and `--hours` are optional, and `--hours 1:30 --stopped` records time already spent without leaving the timer running.
-- `--project` and `--task` take a name, part of a name, or an id from `twotime projects`. Text that fits more than one is refused, with the candidates listed.
+- `--project` and `--task` take a name, part of a name, or an id from `twotime projects`. Text that fits more than one is refused, with the candidates listed. `twotime list --json` shows the project and task of every entry in the same form, which is the quickest way to book against what you used before.
 - `finish` and `resume` need the timer named, with `--entry <id>` (the Harvest entry id from `twotime list --json`) or `--tp <id>`.
 - `finish` needs `--remaining` for a timer linked to Targetprocess. There is no default for it, the same as at the prompt, so `finish --all` only works when none of the day's timers needs one.
 - `list --json` and `projects --json` write JSON to stdout and nothing else.

@@ -16,6 +16,8 @@ const makeEntry = (overrides: Partial<HarvestTimeEntry>): HarvestTimeEntry => ({
     hours: 1,
     created: "2017-06-26T22:32:52Z",
     running: false,
+    project: { id: 7, name: "Acme Portal" },
+    task: { id: 70, name: "Development" },
     ...overrides,
 });
 
@@ -91,7 +93,7 @@ describe("list", () => {
                 notes: ["Wired up the form"],
                 metadata: new NoteMetadataBuilder().withEntity(entity).build(),
             }),
-            makeEntry({ id: 102, hours: 0.25, notes: ["Stand-up"] }),
+            makeEntry({ id: 102, hours: 0.25, notes: ["Stand-up"], task: { id: 72, name: "Dev Management Time" } }),
         ];
         const lines: string[] = [];
         const spy = mock.method(console, "log", (message: string) => {
@@ -114,9 +116,20 @@ describe("list", () => {
                     running: true,
                     finished: false,
                     notes: ["Wired up the form"],
+                    project: { id: 7, name: "Acme Portal" },
+                    task: { id: 70, name: "Development" },
                     tp: { id: 4321, type: "Task", name: "Add login page" },
                 },
-                { id: 102, hours: 0.25, running: false, finished: false, notes: ["Stand-up"], tp: null },
+                {
+                    id: 102,
+                    hours: 0.25,
+                    running: false,
+                    finished: false,
+                    notes: ["Stand-up"],
+                    project: { id: 7, name: "Acme Portal" },
+                    task: { id: 72, name: "Dev Management Time" },
+                    tp: null,
+                },
             ],
         });
     });

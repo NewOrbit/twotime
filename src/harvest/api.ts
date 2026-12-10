@@ -198,6 +198,9 @@ export class HarvestApi {
         const parsedNotes = parseNotes(entry.notes);
         return {
             id: entry.id,
+            // Harvest sends more about each than this, so copy only what the model declares
+            project: { id: entry.project.id, name: entry.project.name },
+            task: { id: entry.task.id, name: entry.task.name },
             hours: entry.hours,
             notes: parsedNotes.additionalNotes,
             metadata: parsedNotes.metadata,
