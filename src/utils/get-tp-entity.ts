@@ -2,7 +2,7 @@ import type { Targetprocess } from "../target-process/api.ts";
 
 import type { TpBookableEntity } from "../target-process/models/tp-bookable-entity.ts";
 
-import { log } from "../utils/log.ts";
+import { CommandFailure } from "./command-failure.ts";
 
 interface TpException {
     statusCode: number;
@@ -25,8 +25,8 @@ export const getTargetprocessEntity = async (api: Targetprocess, id: number) => 
         const err = ex as TpException;
         switch (err.statusCode) {
             case 401:
-                log.error("TP returned 401: Please check your credentials and run `twotime auth`.");
-                return null; // caller will exit cleanly for null as failure.
+                // Not the same as "no such entity": a caller treating it that way would skip Targetprocess silently
+                throw new CommandFailure("TP returned 401: Please check your credentials and run `twotime auth`.");
             case 404:
                 break;
             default:

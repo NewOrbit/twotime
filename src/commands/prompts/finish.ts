@@ -9,6 +9,8 @@ import type { HarvestTimeEntry } from "../../harvest/models/time-entry.ts";
 
 import { log } from "../../utils/log.ts";
 
+import { CommandFailure } from "../../utils/command-failure.ts";
+import { describeTimeEntries, findTimeEntry, type TimeEntrySelector } from "../../utils/find-time-entry.ts";
 import { getTargetprocessEntity } from "../../utils/get-tp-entity.ts";
 import { getTimeEntryPrompt } from "../../utils/get-time-entry-prompt.ts";
 import { isRunningOrUnfinished } from "../../utils/is-running-or-unfinished.ts";
@@ -24,22 +26,43 @@ export interface FinishTimerRequest {
 }
 
 /**
- * Request timer finishing details, possibly for all timers.
+ * What the command line said about the timers to finish. Anything left out is asked for
+ * when there is someone to ask, and otherwise refused.
+ */
+export interface FinishOptions extends TimeEntrySelector {
+    interactive: boolean;
+    all: boolean;
+    remaining?: number;
+}
+
+/**
+ * Work out which timers to finish and their time remaining, asking the user for the rest.
+ * Every question is settled here, before anything is changed, so a refusal leaves all timers as they were.
  * @param {ApiProvider} apiProvider the general API provider service
  * @param {string} date the date of the timer(s) in the form YYYY-MM-DD
- * @param {boolean} all true if all timers are to be finished
+ * @param {FinishOptions} options what the command line specified
  * @returns {FinishTimerRequest[]} an array of finish timer requests
  */
-export const askFinishDetails = async (apiProvider: ApiProvider, date: string, all: boolean) => {
+export const resolveFinishDetails = async (apiProvider: ApiProvider, date: string, options: FinishOptions) => {
+    if (options.all && (options.entryId !== undefined || options.tpId !== undefined)) {
+        throw new CommandFailure("--all cannot be used with --entry or --tp.");
+    }
+
+    if (options.all && options.remaining !== undefined) {
+        throw new CommandFailure(
+            "--remaining cannot be used with --all, which can cover several timers. Finish them one at a time."
+        );
+    }
+
     const harvestApi = apiProvider.getHarvestApi();
-    const timeEntries = await getTimeEntries(harvestApi, date, all);
+    const timeEntries = await getTimeEntries(harvestApi, date, options);
 
     const targetprocessApi = apiProvider.getTargetprocessApi();
     const finishDetails: FinishTimerRequest[] = [];
 
     for (const timeEntry of timeEntries) {
         const tpEntity = await getTargetprocessEntityForEntry(targetprocessApi, timeEntry);
-        const timeRemaining = await askTimeRemaining(tpEntity, timeEntry);
+        const timeRemaining = await resolveTimeRemaining(tpEntity, timeEntry, options);
 
         finishDetails.push({
             tpEntity,
@@ -51,7 +74,28 @@ export const askFinishDetails = async (apiProvider: ApiProvider, date: string, a
     return finishDetails;
 };
 
-const askTimeRemaining = async (tpEntity: TpBookableEntity | null, timeEntry: HarvestTimeEntry) => {
+// There is deliberately no default: whoever finishes the timer has to state the time remaining
+const requireTimeRemaining = async (
+    question: string,
+    projectedTimeRemaining: number,
+    timeEntry: HarvestTimeEntry,
+    options: FinishOptions
+) => {
+    if (options.remaining !== undefined) {
+        return options.remaining;
+    }
+
+    if (!options.interactive) {
+        throw new CommandFailure(
+            `Entry ${timeEntry.id} needs its time remaining, and TP says ${projectedTimeRemaining.toFixed(2)} hours.` +
+                ` Finish it with \`twotime finish --entry ${timeEntry.id} --remaining <hours>\`.`
+        );
+    }
+
+    return askHours(question);
+};
+
+const resolveTimeRemaining = async (tpEntity: TpBookableEntity | null, timeEntry: HarvestTimeEntry, options: FinishOptions) => {
     if (tpEntity === null || timeEntry.metadata === null || tpEntity.TimeRemain === undefined) {
         return null;
     }
@@ -66,11 +110,19 @@ const askTimeRemaining = async (tpEntity: TpBookableEntity | null, timeEntry: Ha
             `The time entered exceeds that remaining in TP by ${-projectedTimeRemaining.toFixed(2)} hours.` +
                 " Please ensure your tech lead (or PM) is aware."
         );
-        hoursRemaining = await askHours("How much time remaining? [no default]"); // no default passed in, so user has to type something
+        hoursRemaining = await requireTimeRemaining(
+            "How much time remaining? [no default]",
+            projectedTimeRemaining,
+            timeEntry,
+            options
+        );
     } else {
         // Normal case of no overrun at this point
-        hoursRemaining = await askHours(
-            `How much time remaining? (No default; TP says ${projectedTimeRemaining.toFixed(2)} hours)`
+        hoursRemaining = await requireTimeRemaining(
+            `How much time remaining? (No default; TP says ${projectedTimeRemaining.toFixed(2)} hours)`,
+            projectedTimeRemaining,
+            timeEntry,
+            options
         );
         const excess = hoursRemaining - projectedTimeRemaining;
         if (excess > 0.016) {
@@ -83,18 +135,30 @@ const askTimeRemaining = async (tpEntity: TpBookableEntity | null, timeEntry: Ha
     return hoursRemaining;
 };
 
-const getTimeEntries = async (harvestApi: HarvestApi, date: string, all: boolean) => {
+const getTimeEntries = async (harvestApi: HarvestApi, date: string, options: FinishOptions) => {
     const entries = await harvestApi.getTimeEntries(date);
 
     const unfinished = entries.filter(isRunningOrUnfinished);
+
+    const chosen = findTimeEntry(unfinished, options, `unfinished timers on ${date}`);
+
+    if (chosen !== null) {
+        return [chosen];
+    }
 
     if (unfinished.length === 0) {
         log.info(`There are no non-running unfinished time entries on ${date}.`);
         return [];
     }
 
-    if (all) {
+    if (options.all) {
         return unfinished;
+    }
+
+    if (!options.interactive) {
+        throw new CommandFailure(
+            `Pass --entry <id>, --tp <id> or --all to say which timer to finish. Unfinished timers on ${date}: ${describeTimeEntries(unfinished)}.`
+        );
     }
 
     const prompts = unfinished.map(getTimeEntryPrompt);
@@ -112,5 +176,15 @@ const getTargetprocessEntityForEntry = async (targetprocessApi: Targetprocess, t
         return null;
     }
 
-    return getTargetprocessEntity(targetprocessApi, timeEntry.metadata.tpBookableEntity.Id);
+    const tpId = timeEntry.metadata.tpBookableEntity.Id;
+    const tpEntity = await getTargetprocessEntity(targetprocessApi, tpId);
+
+    if (tpEntity === null) {
+        // Finishing it anyway would mark the timer as done in Harvest with its time booked nowhere
+        throw new CommandFailure(
+            `Entry ${timeEntry.id} was started for Targetprocess #${tpId}, which could not be found, so its time cannot be booked.`
+        );
+    }
+
+    return tpEntity;
 };

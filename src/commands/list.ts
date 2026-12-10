@@ -34,7 +34,24 @@ const getTableRowForEntry = (entry: HarvestTimeEntry) => {
     return [getTypeForEntry(entry), getTextForEntry(entry), entry.hours.toFixed(2), getStatusForEntry(entry)];
 };
 
-export const list = async (apiProvider: ApiProvider, date: string) => {
+// The ids are what the other commands take: `id` for --entry, `tp.id` for --tp, and the
+// project and task for --project and --task
+const getJsonForEntry = (entry: HarvestTimeEntry) => {
+    const entity = entry.metadata?.tpBookableEntity ?? null;
+
+    return {
+        id: entry.id,
+        hours: entry.hours,
+        running: entry.running,
+        finished: entry.metadata?.finished ?? false,
+        notes: entry.notes,
+        project: entry.project,
+        task: entry.task,
+        tp: entity === null ? null : { id: entity.Id, type: entity.ResourceType ?? null, name: entity.Name },
+    };
+};
+
+export const list = async (apiProvider: ApiProvider, date: string, json = false) => {
     const harvestApi = apiProvider.getHarvestApi();
 
     const entries = await harvestApi.getTimeEntries(date);
@@ -42,8 +59,14 @@ export const list = async (apiProvider: ApiProvider, date: string) => {
     // sort them into chronological order
     entries.sort((a, b) => new Date(a.created).getMilliseconds() - new Date(b.created).getMilliseconds());
 
-    const rows = entries.map(getTableRowForEntry);
     const total = entries.reduce((accumulator, entry) => accumulator + entry.hours, 0);
+
+    if (json) {
+        log.json({ date, totalHours: total, entries: entries.map(getJsonForEntry) });
+        return;
+    }
+
+    const rows = entries.map(getTableRowForEntry);
 
     log.table(["Entity Type", "Title", "Hours", "Status"], rows);
     log.info(`Total: ${total.toFixed(2)}`);

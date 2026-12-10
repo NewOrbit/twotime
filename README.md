@@ -130,6 +130,27 @@ Use the `--tp` option to start a timer without prompting for a Targetprocess ID:
 twotime start --tp 12345
 ```
 
+### Scripts and agents
+
+Everything twotime asks at a prompt can be given as a flag instead, so a script or an AI agent can drive it. The one exception is `twotime auth`, which you run once yourself. When there is no terminal to prompt on, or when you pass `--no-input`, twotime never asks: it works from the flags and fails with a message naming whatever is missing.
+
+```bash
+twotime projects --json
+twotime start --tp 12345 --project "Acme Portal" --notes "Login form"
+twotime list --json
+twotime finish --tp 12345 --remaining 1:30
+```
+
+- `start` needs `--project`. `--task` falls back to `Development`, or to `Dev Management Time` when there is no `--tp`. `--notes` and `--hours` are optional, and `--hours 1:30 --stopped` records time already spent without leaving the timer running.
+- `--project` and `--task` take a name, part of a name, or an id from `twotime projects`. Text that fits more than one is refused, with the candidates listed. `twotime list --json` shows the project and task of every entry in the same form, which is the quickest way to book against what you used before.
+- `finish` and `resume` need the timer named, with `--entry <id>` (the Harvest entry id from `twotime list --json`) or `--tp <id>`.
+- `finish` needs `--remaining` for a timer linked to Targetprocess. There is no default for it, the same as at the prompt, so `finish --all` only works when none of the day's timers needs one.
+- `list --json` and `projects --json` write JSON to stdout and nothing else.
+- A command that fails exits with code 1 and says why on stderr, where warnings go too. Having nothing to do, such as `pause` with no timer running, is not a failure.
+- `--no-input` is accepted by every command except `auth`, so it is safe to pass always.
+
+The flags work in a terminal too: twotime then asks only for what the flags left out, and `start --yes` skips the confirmation.
+
 ### Issue time entries
 
 When a time entry for a TargetProcess `Issue` is finished, time is booked on the relevant TargetProcess entity based on the value of custom field `IssueTime to` on the TargetProcess project. Values for this custom field can be as below:
