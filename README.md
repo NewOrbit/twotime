@@ -130,6 +130,43 @@ Use the `--tp` option to start a timer without prompting for a Targetprocess ID:
 twotime start --tp 12345
 ```
 
+### Short forms
+
+Every command and every option has a short form, so `twotime start --tp 12345 --project Acme --notes "Login form"` can be typed as:
+
+```bash
+twotime s -t 12345 -p Acme -m "Login form"
+```
+
+| Command    | Short |
+| ---------- | ----- |
+| `start`    | `s`   |
+| `finish`   | `f`   |
+| `resume`   | `r`   |
+| `pause`    | `p`   |
+| `list`     | `l`   |
+| `projects` | `pr`  |
+| `auth`     | `a`   |
+
+| Option        | Short | Commands                    |
+| ------------- | ----- | --------------------------- |
+| `--date`      | `-d`  | `start`, `finish`, `list`   |
+| `--offset`    | `-o`  | `start`, `finish`, `list`   |
+| `--tp`        | `-t`  | `start`, `finish`, `resume` |
+| `--project`   | `-p`  | `start`                     |
+| `--task`      | `-k`  | `start`                     |
+| `--notes`     | `-m`  | `start`                     |
+| `--hours`     | `-H`  | `start`                     |
+| `--stopped`   | `-s`  | `start`                     |
+| `--yes`       | `-y`  | `start`                     |
+| `--all`       | `-a`  | `finish`                    |
+| `--entry`     | `-e`  | `finish`, `resume`          |
+| `--remaining` | `-r`  | `finish`                    |
+| `--json`      | `-j`  | `list`, `projects`          |
+| `--no-input`  | `-n`  | all except `auth`           |
+
+Three options do not get their first letter, because it was taken: `-k` for `--task` (`-t` is `--tp`), `-m` for `--notes` (`-n` is `--no-input`) and a capital `-H` for `--hours` (`-h` is help). `projects` is `pr` because `p` is `pause`.
+
 ### Scripts and agents
 
 Everything twotime asks at a prompt can be given as a flag instead, so a script or an AI agent can drive it. The one exception is `twotime auth`, which you run once yourself. When there is no terminal to prompt on, or when you pass `--no-input`, twotime never asks: it works from the flags and fails with a message naming whatever is missing.

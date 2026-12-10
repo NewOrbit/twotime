@@ -158,6 +158,66 @@ describe("twotime command line", () => {
         assert.strictEqual(JSON.parse(stdout).projects[0].name, "Acme Portal");
     });
 
+    describe("short forms", () => {
+        it("starts a timer with s and one-letter flags", async () => {
+            const { result } = await run([
+                "s",
+                "-t",
+                "4321",
+                "-p",
+                "portal",
+                "-k",
+                "meet",
+                "-m",
+                "Pairing with Sam",
+                "-H",
+                "0:45",
+                "-s",
+                "-d",
+                DATE,
+            ]);
+
+            assert.strictEqual(result, 0);
+            assert.deepStrictEqual(
+                fakes.harvest.entries.map((entry) => [entry.projectId, entry.taskId, entry.date, entry.hours, entry.running]),
+                [[7, 71, DATE, 0.75, false]]
+            );
+            assert.deepStrictEqual((await fakes.harvest.getTimeEntries(DATE))[0]?.notes, ["Pairing with Sam"]);
+        });
+
+        it("does not prompt in a terminal when given -n", async () => {
+            const { result, stderr } = await run(["s", "-t", "4321", "-n"], true);
+
+            assert.strictEqual(result, 1);
+            assert.match(stderr, /--project is required/);
+        });
+
+        it("finishes every timer of the day with f -a", async () => {
+            fakes.harvest.seed({ id: 101, date: DATE, notes: ["Stand-up"], running: true });
+            fakes.harvest.seed({ id: 102, date: DATE, notes: ["Code review"], running: true });
+
+            const { result } = await run(["f", "-a", "-d", DATE]);
+
+            assert.strictEqual(result, 0);
+            assert.deepStrictEqual(
+                fakes.harvest.entries.map((entry) => [entry.id, entry.running]),
+                [
+                    [101, false],
+                    [102, false],
+                ]
+            );
+        });
+
+        it("pauses the running timer with p", async () => {
+            fakes.harvest.seed({ id: 101, date: getTodaysDate(), notes: ["Stand-up"], running: true });
+
+            const { result } = await run(["p"]);
+
+            assert.strictEqual(result, 0);
+            assert.strictEqual(fakes.harvest.entries[0]?.running, false);
+        });
+    });
+
     const rejected: [reason: string, argv: string[]][] = [
         ["a date that is not a date", ["list", "--date", "nope"]],
         ["a Targetprocess id that is not a number", ["start", "--tp", "abc", "--project", "portal"]],

@@ -107,32 +107,34 @@ const offsetFlagConfig = {
 };
 
 const allFlagConfig = {
-    flags: "--all",
+    flags: "-a, --all",
     description: "finish all of a day's timers",
 };
 
+const tpFlags = "-t, --tp <id>";
+
 const tpFlagConfig = {
-    flags: "--tp <id>",
+    flags: tpFlags,
     description: "Start a timer for a given TP id",
 };
 
 const timerTpFlagConfig = {
-    flags: "--tp <id>",
+    flags: tpFlags,
     description: "pick the timer by the TP id it was started for",
 };
 
 const entryFlagConfig = {
-    flags: "--entry <id>",
+    flags: "-e, --entry <id>",
     description: "pick the timer by its Harvest entry id, as shown by `twotime list --json`",
 };
 
 const noInputFlagConfig = {
-    flags: "--no-input",
+    flags: "-n, --no-input",
     description: "never prompt: work from the flags alone and fail if something is missing",
 };
 
 const jsonFlagConfig = {
-    flags: "--json",
+    flags: "-j, --json",
     description: "print JSON instead of text",
 };
 
@@ -163,15 +165,16 @@ export const registerCommands = (commander: Command, apiProvider: ApiProvider, p
 
     commander
         .command("start")
+        .alias("s")
         .description("start a timer")
         .option(dateFlagConfig.flags, dateFlagConfig.description)
         .option(offsetFlagConfig.flags, offsetFlagConfig.description)
         .option(tpFlagConfig.flags, tpFlagConfig.description)
-        .option("--project <name>", "the Harvest project: its name, part of its name, or its id")
-        .option("--task <name>", "the Harvest task on that project: its name, part of its name, or its id")
-        .option("--notes <text>", "notes for the timer")
-        .option("--hours <hours>", "time already spent, as 1.5 or 1:30")
-        .option("--stopped", "with --hours, record the time without leaving the timer running")
+        .option("-p, --project <name>", "the Harvest project: its name, part of its name, or its id")
+        .option("-k, --task <name>", "the Harvest task on that project: its name, part of its name, or its id")
+        .option("-m, --notes <text>", "notes for the timer")
+        .option("-H, --hours <hours>", "time already spent, as 1.5 or 1:30")
+        .option("-s, --stopped", "with --hours, record the time without leaving the timer running")
         .option("-y, --yes", "do not ask for confirmation")
         .option(noInputFlagConfig.flags, noInputFlagConfig.description)
         .addHelpText("after", startHelp)
@@ -192,13 +195,14 @@ export const registerCommands = (commander: Command, apiProvider: ApiProvider, p
 
     commander
         .command("finish")
+        .alias("f")
         .description("finish a timer")
         .option(dateFlagConfig.flags, dateFlagConfig.description)
         .option(offsetFlagConfig.flags, offsetFlagConfig.description)
         .option(allFlagConfig.flags, allFlagConfig.description)
         .option(entryFlagConfig.flags, entryFlagConfig.description)
         .option(timerTpFlagConfig.flags, timerTpFlagConfig.description)
-        .option("--remaining <hours>", "time remaining on the TP entity, as 1.5 or 1:30")
+        .option("-r, --remaining <hours>", "time remaining on the TP entity, as 1.5 or 1:30")
         .option(noInputFlagConfig.flags, noInputFlagConfig.description)
         .addHelpText("after", finishHelp)
         .action((flags: FinishFlags) =>
@@ -215,6 +219,7 @@ export const registerCommands = (commander: Command, apiProvider: ApiProvider, p
 
     commander
         .command("resume")
+        .alias("r")
         .description("resume a timer")
         .option(entryFlagConfig.flags, entryFlagConfig.description)
         .option(timerTpFlagConfig.flags, timerTpFlagConfig.description)
@@ -232,12 +237,14 @@ export const registerCommands = (commander: Command, apiProvider: ApiProvider, p
 
     commander
         .command("pause")
+        .alias("p")
         .description("pause the currently running timer")
         .option(noInputFlagConfig.flags, noInputFlagConfig.description)
         .action(() => runCommand(() => pause(apiProvider)));
 
     commander
         .command("list")
+        .alias("l")
         .description("list a day's timesheet")
         .option(dateFlagConfig.flags, dateFlagConfig.description)
         .option(offsetFlagConfig.flags, offsetFlagConfig.description)
@@ -247,6 +254,7 @@ export const registerCommands = (commander: Command, apiProvider: ApiProvider, p
 
     commander
         .command("projects")
+        .alias("pr")
         .description("list the Harvest projects and tasks a timer can be started against")
         .option(jsonFlagConfig.flags, jsonFlagConfig.description)
         .option(noInputFlagConfig.flags, noInputFlagConfig.description)
@@ -254,6 +262,7 @@ export const registerCommands = (commander: Command, apiProvider: ApiProvider, p
 
     commander
         .command("auth")
+        .alias("a")
         .description("authenticate to harvest and targetprocess")
         .action(() => runCommand(() => auth(apiProvider)));
 

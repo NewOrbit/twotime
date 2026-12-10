@@ -14,6 +14,9 @@ an entry.
 - `twotime projects` lists the Harvest projects and tasks you can start a
   timer against.
 - `list --json` and `projects --json` print JSON.
+- Every command has a short alias, and the options that had no one-letter
+  form have one now: `twotime s -t 12345 -p Acme` is
+  `twotime start --tp 12345 --project Acme`. See "Short forms" in the README.
 - A command that fails exits with code 1. Before, `start` could report
   "Timer started" after Harvest had refused the timer, and `pause`, `resume`
   and `finish` did not notice Harvest refusing a change.
