@@ -1,19 +1,17 @@
 #!/usr/bin/env node
 
-import { program } from "commander";
-
 import packageInfo from "../package.json" with { type: "json" };
 
 import { ApiProvider } from "./api-provider.ts";
 
-import { registerCommands } from "./register-commands.ts";
+import { runCli } from "./cli.ts";
 
-program.name("twotime").version(packageInfo.version, "-v, --version");
+// Prompts need a terminal to read from. Without one, the commands take everything from flags.
+const hasTerminal = process.stdin.isTTY === true;
 
-registerCommands(program, new ApiProvider(), packageInfo.version);
+// A function rather than a top-level await: the bundle is CommonJS, which has none
+const main = async () => {
+    process.exitCode = await runCli(process.argv.slice(2), new ApiProvider(), packageInfo.version, hasTerminal);
+};
 
-program.parse(process.argv);
-
-if (program.args.length === 0) {
-    program.help();
-}
+void main();

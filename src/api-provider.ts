@@ -4,6 +4,7 @@ import { Targetprocess } from "./target-process/api.ts";
 
 import { HarvestApi } from "./harvest/api.ts";
 
+import { CommandFailure } from "./utils/command-failure.ts";
 import { log } from "./utils/log.ts";
 
 interface HarvestConfig {
@@ -26,11 +27,11 @@ export class ApiProvider {
     private store: Configstore;
     private harvestApi: HarvestApi | null;
     private targetprocessApi: Targetprocess | null;
+    private storeAnnounced = false;
 
     // An optional DI makes testing a little easier.
     constructor(store?: Configstore) {
         this.store = store || new Configstore(CONFIG_KEYS.TWOTIME);
-        log.info(`Getting config from ${this.store.path}`);
 
         this.harvestApi = null;
         this.targetprocessApi = null;
@@ -44,9 +45,7 @@ export class ApiProvider {
         const config = this.getHarvestConfig();
 
         if (config === null || config.accessToken === null || config.accountId === null) {
-            log.error("Harvest authentication not configured correctly.");
-            log.error("Use `twotime auth` to authenticate.");
-            process.exit(1);
+            throw new CommandFailure("Harvest authentication not configured correctly.\nUse `twotime auth` to authenticate.");
         }
 
         const api = new HarvestApi(config.accessToken, config.accountId);
@@ -63,9 +62,7 @@ export class ApiProvider {
 
         const tpConfig = this.getTargetprocessConfig();
         if (tpConfig === null || !tpConfig.accessToken || !tpConfig.subdomain) {
-            log.error("Targetprocess authentication not configured correctly.");
-            log.error("Use `twotime auth` to authenticate.");
-            process.exit(1);
+            throw new CommandFailure("Targetprocess authentication not configured correctly.\nUse `twotime auth` to authenticate.");
         }
 
         const api = new Targetprocess(tpConfig.subdomain, tpConfig.accessToken);
@@ -75,14 +72,25 @@ export class ApiProvider {
     }
 
     public setHarvestConfig(config: HarvestConfig) {
+        this.announceStore();
         this.store.set(CONFIG_KEYS.HARVEST, config);
     }
 
     public setTargetprocessConfig(config: TargetprocessConfig) {
+        this.announceStore();
         this.store.set(CONFIG_KEYS.TARGETPROCESS, config);
     }
 
+    // Say where the config lives the first time it is used, rather than on every run including --help
+    private announceStore() {
+        if (!this.storeAnnounced) {
+            this.storeAnnounced = true;
+            log.diagnostic(`Getting config from ${this.store.path}`);
+        }
+    }
+
     private getHarvestConfig() {
+        this.announceStore();
         const config = this.store.get<HarvestConfig>(CONFIG_KEYS.HARVEST);
 
         if (!config) {
@@ -94,6 +102,7 @@ export class ApiProvider {
 
     private getTargetprocessConfig() {
         const defaultSubdomain = "neworbit";
+        this.announceStore();
         const config = this.store.get<TargetprocessConfig>(CONFIG_KEYS.TARGETPROCESS);
         if (!config) {
             return null;

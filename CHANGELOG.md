@@ -5,6 +5,27 @@ be the exact version from `package.json`: the release workflow copies the
 matching section into the GitHub release. See README-DEV.md for how to write
 an entry.
 
+## 4.1.0
+
+- twotime can be driven without a terminal, by a script or an AI agent.
+  `start`, `finish` and `resume` take a flag for everything they used to ask,
+  and `--no-input` stops them prompting at all. See "Scripts and agents" in
+  the README.
+- `twotime projects` lists the Harvest projects and tasks you can start a
+  timer against.
+- `list --json` and `projects --json` print JSON.
+- A command that fails exits with code 1. Before, `start` could report
+  "Timer started" after Harvest had refused the timer, and `pause`, `resume`
+  and `finish` did not notice Harvest refusing a change.
+- `finish` waits for Targetprocess to accept the time before it marks the
+  Harvest timer as finished. It now stops, changing nothing, when
+  Targetprocess rejects your token or no longer has the entity the timer was
+  started for. Before, it marked the timer as finished with no time booked.
+- Durations have to be a plain number of hours or `h:mm`. Input such as
+  `100:30` or `1:65` is refused instead of being read as something else.
+- Errors and warnings are written to stderr instead of stdout, and the
+  `Getting config from` line is only printed when the config is used.
+
 ## 4.0.0
 
 - twotime requires Node.js 24.22.1 or a later 24.x, or Node.js 26.12.1 or

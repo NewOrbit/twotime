@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import { list } from "../src/commands/list.ts";
 import type { ApiProvider } from "../src/api-provider.ts";
 import type { HarvestTimeEntry } from "../src/harvest/models/time-entry.ts";
+import { EntityType } from "../src/target-process/models/tp-bookable-entity.ts";
+
+import { EntityBuilder } from "./_builders/entity.builder.ts";
+import { NoteMetadataBuilder } from "./_builders/note-metadata.builder.ts";
 
 const makeEntry = (overrides: Partial<HarvestTimeEntry>): HarvestTimeEntry => ({
     id: 0,
@@ -75,5 +79,45 @@ describe("list", () => {
 
         assert.match(output, /running/);
         assert.match(output, /paused/);
+    });
+
+    it("prints the timesheet as JSON and nothing else, with the ids other commands take", async () => {
+        const entity = new EntityBuilder().withId(4321).withName("Add login page").withType(EntityType.TASK).build();
+        const entries = [
+            makeEntry({
+                id: 101,
+                hours: 1.5,
+                running: true,
+                notes: ["Wired up the form"],
+                metadata: new NoteMetadataBuilder().withEntity(entity).build(),
+            }),
+            makeEntry({ id: 102, hours: 0.25, notes: ["Stand-up"] }),
+        ];
+        const lines: string[] = [];
+        const spy = mock.method(console, "log", (message: string) => {
+            lines.push(message);
+        });
+
+        try {
+            await list(providerReturning(entries), "2017-06-26", true);
+        } finally {
+            spy.mock.restore();
+        }
+
+        assert.deepStrictEqual(JSON.parse(lines.join("\n")), {
+            date: "2017-06-26",
+            totalHours: 1.75,
+            entries: [
+                {
+                    id: 101,
+                    hours: 1.5,
+                    running: true,
+                    finished: false,
+                    notes: ["Wired up the form"],
+                    tp: { id: 4321, type: "Task", name: "Add login page" },
+                },
+                { id: 102, hours: 0.25, running: false, finished: false, notes: ["Stand-up"], tp: null },
+            ],
+        });
     });
 });

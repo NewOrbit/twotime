@@ -3,6 +3,8 @@
  * Ian French, NewOrbit Ltd, Jan 2025.
  */
 
+import { CommandFailure } from "../utils/command-failure.ts";
+
 import { parseNotes } from "./helpers/parse-notes.ts";
 import type { HarvestProject, RawHarvestMyProjectResponse } from "./models/projects.ts";
 import type { HarvestTimeEntry, HarvestTimer, RawHarvestTimeEntry, RawHarvestTimeEntryResponse } from "./models/time-entry.ts";
@@ -31,6 +33,10 @@ export class HarvestApi {
         const convertedProjects: HarvestProject[] = [];
 
         const response = await fetch(`${this.baseUrlV2}/users/me/project_assignments`, { headers: this.createHeaders() });
+
+        if (!response.ok) {
+            throw new CommandFailure(`Failed to get Harvest projects: ${response.status} ${response.statusText}`);
+        }
 
         const rawProjects: RawHarvestMyProjectResponse = await response.json();
         if (rawProjects?.project_assignments && rawProjects.project_assignments.length > 0) {
@@ -67,6 +73,10 @@ export class HarvestApi {
             headers: this.createHeaders(),
         });
 
+        if (!response.ok) {
+            throw new CommandFailure(`Failed to get Harvest time entries: ${response.status} ${response.statusText}`);
+        }
+
         const rawEntries: RawHarvestTimeEntryResponse = await response.json();
         if (rawEntries?.time_entries && rawEntries.time_entries.length > 0) {
             rawEntries.time_entries.forEach((entry) => timeEntries.push(this.mapTimeEntry(entry)));
@@ -83,7 +93,7 @@ export class HarvestApi {
      * @param {string} notes timer notes, which may include user story and task information
      * @param {number} hours how many hours to start the timer with, i.e. already spent
      * @param {boolean} running true if the timer is to be started immediately
-     * @returns {number} the ID of the time entry that was started, or -1 if 'running' is false or something went wrong
+     * @returns {number} the ID of the time entry that was created
      */
     public async startTimeEntry(
         projectId: number,
@@ -110,52 +120,53 @@ export class HarvestApi {
             body: JSON.stringify(timer),
         });
 
-        // Start manually if necessary
-        if (response.ok) {
-            if (running && hours > 0) {
-                const body = (await response.json()) as RawHarvestTimeEntry;
-                if (body) {
-                    const started = await this.resumeTimeEntry(body.id);
-                    if (started) {
-                        return body.id;
-                    } else {
-                        throw new Error("Failed to start time entry");
-                    }
-                }
-            }
-        } else {
-            throw new Error(`Failed to get time entry for project ID ${projectId} and task ID ${taskId}.`);
+        if (!response.ok) {
+            throw new CommandFailure(
+                `Failed to create time entry for project ID ${projectId} and task ID ${taskId}: ${response.status} ${response.statusText}`
+            );
         }
 
-        return -1;
+        const created = (await response.json()) as RawHarvestTimeEntry;
+
+        // An entry created with hours on it is stopped, so start it manually if necessary
+        if (running && hours > 0) {
+            try {
+                await this.resumeTimeEntry(created.id);
+            } catch (e) {
+                // The entry exists by now, so starting again would record the same time twice
+                throw new CommandFailure(
+                    `Entry ${created.id} was created with ${hours} hours, but its timer was not started: ${e instanceof Error ? e.message : e}\n` +
+                        `Use \`twotime resume --entry ${created.id}\` rather than starting it again.`
+                );
+            }
+        }
+
+        return created.id;
     }
 
     /**
      * Resume a timer that has been stopped.
      * @param {number} timeEntryId the timer ID
-     * @returns {boolean} true if the timer was successfully resumed
      */
-    public async resumeTimeEntry(timeEntryId: number): Promise<boolean> {
-        return this.patchOperation("restart", timeEntryId);
+    public async resumeTimeEntry(timeEntryId: number): Promise<void> {
+        await this.patchOperation("restart", timeEntryId);
     }
 
     /**
      * Stop a running timer.
      * @param {number} timeEntryId the timer ID
-     * @returns {boolean} true if the timer was successfully stopped
      */
-    public async stopTimeEntry(timeEntryId: number): Promise<boolean> {
-        return this.patchOperation("stop", timeEntryId);
+    public async stopTimeEntry(timeEntryId: number): Promise<void> {
+        await this.patchOperation("stop", timeEntryId);
     }
 
     /**
      * Update the notes for a time entry.
      * @param {number} timeEntryId the timer ID
      * @param {string} notes the updated notes (multi-line)
-     * @returns {boolean} true if the notes were successfully updated
      */
-    public async updateNotes(timeEntryId: number, notes: string): Promise<boolean> {
-        return this.patchOperation("", timeEntryId, notes);
+    public async updateNotes(timeEntryId: number, notes: string): Promise<void> {
+        await this.patchOperation("", timeEntryId, notes);
     }
 
     // ---  Private methods  ---
@@ -168,7 +179,7 @@ export class HarvestApi {
             const userData: HarvestUserData = await response.json();
             return userData.id;
         } else {
-            throw new Error(`Failed to get user ID: ${response.statusText}`);
+            throw new CommandFailure(`Failed to get Harvest user ID: ${response.status} ${response.statusText}`);
         }
     }
 
@@ -195,8 +206,9 @@ export class HarvestApi {
         };
     }
 
-    // Single place to perform a patch operation on a time entry - starting it, stopping it or updating the notes
-    private async patchOperation(directive: string, entryId: number, updatedNotes = ""): Promise<boolean> {
+    // Single place to perform a patch operation on a time entry - starting it, stopping it or updating the notes.
+    // Throws when Harvest refuses, so that no caller can report a change that did not happen.
+    private async patchOperation(directive: string, entryId: number, updatedNotes = ""): Promise<void> {
         const url = directive
             ? `${this.baseUrlV2}/time_entries/${entryId}/${directive}`
             : `${this.baseUrlV2}/time_entries/${entryId}`;
@@ -210,6 +222,11 @@ export class HarvestApi {
         }
 
         const response = await fetch(url, requestInfo);
-        return response.ok;
+
+        if (!response.ok) {
+            throw new CommandFailure(
+                `Harvest refused to ${directive || "update"} entry ${entryId}: ${response.status} ${response.statusText}`
+            );
+        }
     }
 }

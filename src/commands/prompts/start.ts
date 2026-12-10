@@ -4,11 +4,13 @@ import type { Targetprocess } from "../../target-process/api.ts";
 
 import type { HarvestProject } from "../../harvest/models/projects.ts";
 import type { HarvestApi } from "../../harvest/api.ts";
+import { findPreferredTask, findProject, findTask } from "../../harvest/helpers/find-project-and-task.ts";
 
 import { getTargetprocessEntity } from "../../utils/get-tp-entity.ts";
 import { log } from "../../utils/log.ts";
 import type { ApiProvider } from "../../api-provider.ts";
 
+import { CommandFailure } from "../../utils/command-failure.ts";
 import { startArrayAt } from "../../utils/start-array-at.ts";
 
 import { EntityType, type TpBookableEntity } from "../../target-process/models/tp-bookable-entity.ts";
@@ -44,27 +46,38 @@ export interface TimerStartDetails {
 }
 
 /**
- * Ask the user for start-timer details
- * @param {ApiProvider} apiProvider the general API provider service
- * @param {number} tpId the Targetprocess entity ID
- * @returns {TimerStartDetails | null} the timer start details or null
+ * What the command line said about the timer to start. Anything left out is asked for when
+ * there is someone to ask, and otherwise defaulted or refused.
  */
-export const askStartDetails = async (apiProvider: ApiProvider, tpId?: number) => {
+export interface StartOptions {
+    interactive: boolean;
+    tpId?: number;
+    project?: string;
+    task?: string;
+    notes?: string;
+    hours?: number;
+    stopped?: boolean;
+    yes?: boolean;
+}
+
+/**
+ * Work out the start-timer details from the command line, asking the user for the rest
+ * @param {ApiProvider} apiProvider the general API provider service
+ * @param {StartOptions} options what the command line specified
+ * @returns {TimerStartDetails | null} the timer start details, or null if the user declined them
+ */
+export const resolveStartDetails = async (apiProvider: ApiProvider, options: StartOptions) => {
     const tp = apiProvider.getTargetprocessApi();
     const harvest = apiProvider.getHarvestApi();
 
-    const entity = await askTargetprocessEntityIfRequired(tp, tpId);
-
-    if (entity === undefined) {
-        return null;
-    }
+    const entity = await resolveTargetprocessEntity(tp, options);
 
     logTpEntity(entity);
 
-    const { projectId, taskId } = await askHarvestDetails(harvest, entity);
-    const notes = await askNotes();
-    const { hours, running } = await askTimeSpent();
-    const confirmed = await askConfirm();
+    const { projectId, taskId } = await resolveHarvestDetails(harvest, entity, options);
+    const notes = options.notes ?? (options.interactive ? await askNotes() : "");
+    const { hours, running } = await resolveTimeSpent(options);
+    const confirmed = options.yes === true || !options.interactive || (await askConfirm());
 
     if (!confirmed) {
         return null;
@@ -113,13 +126,11 @@ const getLoggableTargetprocessEntity = async (targetprocessApi: Targetprocess, i
     const entity = await getTargetprocessEntity(targetprocessApi, id);
 
     if (entity === null) {
-        log.error(`Targetprocess entity ${id} could not be found or access is forbidden.`);
-        return null;
+        throw new CommandFailure(`Targetprocess entity ${id} could not be found or access is forbidden.`);
     }
 
     if (entity.ResourceType === EntityType.USERSTORY) {
-        log.error("You cannot log time directly to a user story");
-        return null;
+        throw new CommandFailure("You cannot log time directly to a user story");
     }
 
     return entity;
@@ -135,14 +146,16 @@ const askTargetprocessEntity = async (targetprocessApi: Targetprocess) => {
             return null;
         }
 
-        const entity = await getLoggableTargetprocessEntity(targetprocessApi, tpEntityId);
+        try {
+            return await getLoggableTargetprocessEntity(targetprocessApi, tpEntityId);
+        } catch (e) {
+            if (!(e instanceof CommandFailure)) {
+                throw e;
+            }
 
-        if (entity === null) {
-            // ask for it again
-            continue;
+            // say why, and ask for it again
+            log.error(e.message);
         }
-
-        return entity;
     }
 };
 
@@ -182,25 +195,50 @@ const reorderChoices = (choices: ValueNamePair[], name: string) => {
     return startArrayAt(choices, index);
 };
 
-const askHarvestDetails = async (harvest: HarvestApi, tpEntity: TpBookableEntity | null) => {
-    const projects = await harvest.getMyProjects();
-
+const askProject = async (projects: HarvestProject[]) => {
     const projectChoices = projects.map((p) => ({ value: p, name: p.name }));
 
-    const project = await search<HarvestProject>({
+    return search<HarvestProject>({
         message: "Which project?",
         source: (term) => filterChoices(projectChoices, term),
     });
+};
 
+const askTaskId = async (project: HarvestProject, preferredTaskName: string) => {
     const taskChoices = project.tasks.map((t) => ({ value: t.id, name: t.name }) as ValueNamePair);
+    const orderedChoices = reorderChoices(taskChoices, preferredTaskName);
 
-    const targetTaskName = tpEntity === null ? "Dev Management Time" : "Development";
-    const orderedChoices = reorderChoices(taskChoices, targetTaskName);
-
-    const taskId = await search<number>({
+    return search<number>({
         message: "What kind of task?",
         source: (term) => filterChoices(orderedChoices, term),
     });
+};
+
+const resolveProject = async (projects: HarvestProject[], options: StartOptions) => {
+    if (options.project !== undefined) {
+        return findProject(projects, options.project);
+    }
+
+    if (!options.interactive) {
+        throw new CommandFailure("--project is required when twotime cannot prompt. Run `twotime projects` to see the choices.");
+    }
+
+    return askProject(projects);
+};
+
+const resolveTaskId = async (project: HarvestProject, tpEntity: TpBookableEntity | null, options: StartOptions) => {
+    if (options.task !== undefined) {
+        return findTask(project, options.task).id;
+    }
+
+    const preferredTaskName = tpEntity === null ? "Dev Management Time" : "Development";
+
+    return options.interactive ? askTaskId(project, preferredTaskName) : findPreferredTask(project, preferredTaskName).id;
+};
+
+const resolveHarvestDetails = async (harvest: HarvestApi, tpEntity: TpBookableEntity | null, options: StartOptions) => {
+    const project = await resolveProject(await harvest.getMyProjects(), options);
+    const taskId = await resolveTaskId(project, tpEntity, options);
 
     const projectAndTaskId: HarvestIdPair = {
         projectId: project.id,
@@ -214,19 +252,26 @@ const askNotes = async () => {
     return input({ message: "Notes:" });
 };
 
-const askTimeSpent = async () => {
+const resolveTimeSpent = async (options: StartOptions) => {
     let timeSpent: TimeSpent = {
         hours: 0,
         running: true,
     };
 
-    const hours = await askHours("How many hours have you already spent on it?", 0);
+    const hours = options.hours ?? (options.interactive ? await askHours("How many hours have you already spent on it?", 0) : 0);
 
     if (hours === 0) {
+        if (options.stopped) {
+            // Harvest starts the clock on an entry created with no hours, so there is nothing to leave stopped
+            throw new CommandFailure("--stopped needs --hours greater than zero.");
+        }
+
         return timeSpent;
     }
 
-    const running = await confirm({ message: "Are you still doing this?" });
+    // --stopped is the only way to say "no" from the command line, so without it only a person can
+    const askable = options.interactive && options.stopped === undefined;
+    const running = askable ? await confirm({ message: "Are you still doing this?" }) : options.stopped !== true;
 
     timeSpent = {
         hours,
@@ -236,14 +281,11 @@ const askTimeSpent = async () => {
     return timeSpent;
 };
 
-const askTargetprocessEntityIfRequired = async (targetprocessApi: Targetprocess, id?: number) => {
-    if (id) {
-        const entity = await getLoggableTargetprocessEntity(targetprocessApi, id);
-
-        // null is used for "didn't provide an entity" rather than invalid, so we need to differentiate
-        return entity === null ? undefined : entity;
+const resolveTargetprocessEntity = async (targetprocessApi: Targetprocess, options: StartOptions) => {
+    if (options.tpId !== undefined) {
+        return getLoggableTargetprocessEntity(targetprocessApi, options.tpId);
     }
 
-    const tpEntity = await askTargetprocessEntity(targetprocessApi);
-    return tpEntity;
+    // No id and nobody to ask is the same as leaving the prompt blank: a timer with no linked entity
+    return options.interactive ? askTargetprocessEntity(targetprocessApi) : null;
 };

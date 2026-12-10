@@ -200,6 +200,13 @@ Three prompt behaviours to be aware of before changing this code:
 - `@inquirer/input` defaults to `validationFailureMode: 'keep'`, which leaves a rejected value in the buffer so the next attempt appends to it. The prompts that validate set it to `'clear'` instead. Removing that will produce inputs like `notanumber999`.
 - `search` resolves its `source` asynchronously, so the highlighted item lags slightly behind the typed term. Since `@inquirer/search` 4.3.4, Enter is ignored while results are still loading, so it can no longer submit the stale item; the user presses it again once the list has caught up.
 
+Apart from `auth`, every prompt has a flag that answers it, so that twotime can run with nobody at the keyboard (see `Scripts and agents` in the README). Keep it that way when adding a prompt:
+
+- Each command that can prompt takes an options object with `interactive` in it. That is false when stdin is not a terminal or `--no-input` was passed, and then nothing may prompt: use the flag, fall back to a default only where the prompt has one, and otherwise throw.
+- Throw a `CommandFailure` (`src/utils/command-failure.ts`) for anything the user can act on. `runCli` in `src/cli.ts` prints its message to stderr and turns it into exit code 1. Do not call `process.exit` from a command, and do not log an error and carry on: an agent only has the exit code to go by.
+- Settle every question before changing anything in Harvest or Targetprocess, so that a refusal leaves both as they were.
+- stdout is for what the command was asked for, and with `--json` that is the JSON alone. Errors, warnings and diagnostics go to stderr through `log.error`, `log.warn` and `log.diagnostic`.
+
 Packages held back on purpose, as of Oct 2026:
 
 | Package                | Held at | Why                                                                                              |
