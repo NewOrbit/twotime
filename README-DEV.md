@@ -207,7 +207,7 @@ Apart from `auth`, every prompt has a flag that answers it, so that twotime can 
 - Settle every question before changing anything in Harvest or Targetprocess, so that a refusal leaves both as they were.
 - stdout is for what the command was asked for, and with `--json` that is the JSON alone. Errors, warnings and diagnostics go to stderr through `log.error`, `log.warn` and `log.diagnostic`.
 
-Every command has a short alias and every option a one-letter form, listed under `Short forms` in the README. Give a new command an alias and a new option a letter, and add it to that table. An option keeps the same letter on every command that takes it, so check the letter is free on all of them. `-h` (help) and `-v` (version) are never free: twotime's own options are also recognised after the command name, so a command's `-v` would not be reached.
+Every command has a short alias and every option a one-letter form, listed under `Short forms` in the README. Give a new command an alias and a new option a letter, and add it to that table. An option keeps the same letter on every command that takes it, so check the letter is free on all of them. Leave `-h` and `-v` alone: `-h` is help on every command, and `-v` is the version before the command name, so giving it a second meaning after one would only confuse.
 
 Packages held back on purpose, as of Oct 2026:
 
