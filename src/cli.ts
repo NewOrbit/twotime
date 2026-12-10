@@ -42,6 +42,10 @@ export const runCli = async (argv: string[], apiProvider: ApiProvider, packageVe
     // Before the commands are registered, because they inherit it. It makes commander throw where it would exit.
     program.name("twotime").version(packageVersion, "-v, --version").exitOverride();
 
+    // twotime's own options only count before the command name. Otherwise commander looks for them along
+    // the whole line and takes notes such as "-v2 release" for --version.
+    program.enablePositionalOptions();
+
     registerCommands(program, apiProvider, packageVersion, hasTerminal);
 
     try {

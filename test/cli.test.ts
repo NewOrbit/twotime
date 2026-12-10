@@ -63,6 +63,13 @@ describe("twotime command line", () => {
         assert.deepStrictEqual((await fakes.harvest.getTimeEntries(DATE))[0]?.notes, ["Pairing with Sam"]);
     });
 
+    it("keeps notes that look like a flag as notes", async () => {
+        const { result } = await run(["start", "--tp", "4321", "--project", "portal", "--notes", "-v2 release", "--date", DATE]);
+
+        assert.strictEqual(result, 0);
+        assert.deepStrictEqual((await fakes.harvest.getTimeEntries(DATE))[0]?.notes, ["-v2 release"]);
+    });
+
     it("exits 1 and says which flag is missing, on stderr", async () => {
         const { result, stdout, stderr } = await run(["start", "--tp", "4321"]);
 
